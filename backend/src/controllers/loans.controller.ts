@@ -1,6 +1,10 @@
 import type { RequestHandler } from 'express';
 import type Database from 'better-sqlite3';
-import { borrowBook } from '../services/loans.service.js';
+import {
+  borrowBook,
+  getAllActiveLoans,
+  getMemberActiveLoans
+} from '../services/loans.service.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -8,6 +12,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPositiveSafeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function parsePositiveSafeInteger(value: unknown): number | undefined {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) {
+    return undefined;
+  }
+
+  const parsedValue = Number(value);
+  return Number.isSafeInteger(parsedValue) && parsedValue > 0 ? parsedValue : undefined;
 }
 
 export function createLoanController(database: Database.Database): RequestHandler {
@@ -39,6 +52,56 @@ export function createLoanController(database: Database.Database): RequestHandle
       }
 
       response.status(201).json(result.loan);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function getMemberLoansController(database: Database.Database): RequestHandler {
+  return (request, response, next) => {
+    const memberId = parsePositiveSafeInteger(request.params['userId']);
+    if (memberId === undefined) {
+      response.status(400).json({ error: 'userId must be a positive safe integer.' });
+      return;
+    }
+
+    try {
+      const result = getMemberActiveLoans(database, memberId);
+      if (!result.success) {
+        response.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      response.json(result.loans);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function getActiveLoansController(database: Database.Database): RequestHandler {
+  return (request, response, next) => {
+    const queryParameters = Object.keys(request.query);
+    if (queryParameters.length !== 1 || queryParameters[0] !== 'librarianId') {
+      response.status(400).json({ error: 'Provide exactly one librarianId query parameter.' });
+      return;
+    }
+
+    const librarianId = parsePositiveSafeInteger(request.query['librarianId']);
+    if (librarianId === undefined) {
+      response.status(400).json({ error: 'librarianId must be a positive safe integer.' });
+      return;
+    }
+
+    try {
+      const result = getAllActiveLoans(database, librarianId);
+      if (!result.success) {
+        response.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      response.json(result.loans);
     } catch (error) {
       next(error);
     }
