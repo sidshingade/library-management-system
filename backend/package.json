@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/src/server.js",
     "seed": "tsx scripts/seed.ts",
-    "test": "tsx --test tests/books.test.ts tests/loans.test.ts tests/loan-listing.test.ts"
+    "test": "tsx --test tests/books.test.ts tests/loans.test.ts tests/loan-listing.test.ts tests/loan-return.test.ts"
   },
   "dependencies": {
     "better-sqlite3": "^12.10.0",

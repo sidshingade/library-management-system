@@ -3,7 +3,8 @@ import type Database from 'better-sqlite3';
 import {
   borrowBook,
   getAllActiveLoans,
-  getMemberActiveLoans
+  getMemberActiveLoans,
+  returnLoan
 } from '../services/loans.service.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -21,6 +22,15 @@ function parsePositiveSafeInteger(value: unknown): number | undefined {
 
   const parsedValue = Number(value);
   return Number.isSafeInteger(parsedValue) && parsedValue > 0 ? parsedValue : undefined;
+}
+
+function getReturnActorId(body: unknown, field: 'memberId' | 'librarianId'): number | undefined {
+  if (!isRecord(body) || Object.keys(body).length !== 1 || !(field in body)) {
+    return undefined;
+  }
+
+  const actorId = body[field];
+  return isPositiveSafeInteger(actorId) ? actorId : undefined;
 }
 
 export function createLoanController(database: Database.Database): RequestHandler {
@@ -102,6 +112,62 @@ export function getActiveLoansController(database: Database.Database): RequestHa
       }
 
       response.json(result.loans);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function createMemberReturnController(database: Database.Database): RequestHandler {
+  return (request, response, next) => {
+    const loanId = parsePositiveSafeInteger(request.params['loanId']);
+    if (loanId === undefined) {
+      response.status(400).json({ error: 'loanId must be a positive safe integer.' });
+      return;
+    }
+
+    const memberId = getReturnActorId(request.body, 'memberId');
+    if (memberId === undefined) {
+      response.status(400).json({ error: 'Request body must contain only a valid memberId.' });
+      return;
+    }
+
+    try {
+      const result = returnLoan(database, loanId, memberId, 'member');
+      if (!result.success) {
+        response.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      response.status(200).json(result.loan);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function createLibrarianReturnController(database: Database.Database): RequestHandler {
+  return (request, response, next) => {
+    const loanId = parsePositiveSafeInteger(request.params['loanId']);
+    if (loanId === undefined) {
+      response.status(400).json({ error: 'loanId must be a positive safe integer.' });
+      return;
+    }
+
+    const librarianId = getReturnActorId(request.body, 'librarianId');
+    if (librarianId === undefined) {
+      response.status(400).json({ error: 'Request body must contain only a valid librarianId.' });
+      return;
+    }
+
+    try {
+      const result = returnLoan(database, loanId, librarianId, 'librarian');
+      if (!result.success) {
+        response.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      response.status(200).json(result.loan);
     } catch (error) {
       next(error);
     }

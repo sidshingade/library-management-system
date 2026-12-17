@@ -35,6 +35,17 @@ export type LoanListResult<T> =
   | { success: true; loans: T[] }
   | { success: false; status: 403 | 404; error: string };
 
+export type ReturnedLoan = {
+  loanId: number;
+  bookId: number;
+  memberId: number;
+  returnedAt: string;
+};
+
+export type ReturnLoanResult =
+  | { success: true; loan: ReturnedLoan }
+  | { success: false; status: 403 | 404; error: string };
+
 type ActiveLoanRow = Omit<MemberActiveLoan, 'isOverdue'>;
 type LibrarianActiveLoanRow = ActiveLoanRow & {
   memberId: number;
@@ -119,6 +130,83 @@ export function getAllActiveLoans(
     .all();
 
   return { success: true, loans: addOverdueStatus(rows) };
+}
+
+export function returnLoan(
+  database: Database.Database,
+  loanId: number,
+  userId: number,
+  requiredRole: 'member' | 'librarian'
+): ReturnLoanResult {
+  const returnLoanTransaction = database.transaction((): ReturnLoanResult => {
+    const role = getUserRole(database, userId);
+    if (role === undefined) {
+      return { success: false, status: 404, error: 'User not found.' };
+    }
+    if (role !== requiredRole) {
+      return {
+        success: false,
+        status: 403,
+        error: requiredRole === 'member'
+          ? 'Only members can return loans as a member.'
+          : 'Only librarians can return loans.'
+      };
+    }
+
+    const loan = database
+      .prepare<[{ id: number }], { bookId: number; memberId: number; returnedAt: string | null }>(`
+        SELECT
+          book_id AS bookId,
+          member_id AS memberId,
+          returned_at AS returnedAt
+        FROM loans
+        WHERE id = @id
+      `)
+      .get({ id: loanId });
+
+    if (!loan || loan.returnedAt !== null) {
+      return { success: false, status: 404, error: 'Active loan not found.' };
+    }
+    if (requiredRole === 'member' && loan.memberId !== userId) {
+      return { success: false, status: 403, error: 'Members can only return their own loans.' };
+    }
+
+    const returnedAt = new Date().toISOString();
+    const markLoanReturned = database.prepare<
+      [{ id: number; returnedAt: string }],
+      never
+    >(`
+      UPDATE loans
+      SET returned_at = @returnedAt
+      WHERE id = @id AND returned_at IS NULL
+    `);
+
+    if (markLoanReturned.run({ id: loanId, returnedAt }).changes !== 1) {
+      return { success: false, status: 404, error: 'Active loan not found.' };
+    }
+
+    const restoreBookCopy = database.prepare<[{ id: number }], never>(`
+      UPDATE books
+      SET available_copies = available_copies + 1
+      WHERE id = @id AND available_copies < total_copies
+    `);
+
+    if (restoreBookCopy.run({ id: loan.bookId }).changes !== 1) {
+      throw new Error(`Could not restore availability for book ${loan.bookId}.`);
+    }
+
+    return {
+      success: true,
+      loan: {
+        loanId,
+        bookId: loan.bookId,
+        memberId: loan.memberId,
+        returnedAt
+      }
+    };
+  });
+
+  return returnLoanTransaction.immediate();
 }
 
 export function borrowBook(
