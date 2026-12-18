@@ -108,11 +108,15 @@ test('a member receives only their active loans and required book details', asyn
       'borrowedAt',
       'dueDate',
       'isOverdue',
-      'loanId'
+      'isReturnRequested',
+      'loanId',
+      'returnRequestedAt'
     ]);
     assert.equal(loans[0].bookId, 1);
     assert.equal(loans[0].bookTitle, 'The Quiet Comet');
     assert.equal(loans[0].author, 'R. Vale');
+    assert.equal(loans[0].isReturnRequested, false);
+    assert.equal(loans[0].returnRequestedAt, null);
   } finally {
     await server.close();
   }
@@ -155,9 +159,11 @@ test('a librarian receives active loans for all members with member details', as
       'borrowedAt',
       'dueDate',
       'isOverdue',
+      'isReturnRequested',
       'loanId',
       'memberId',
-      'memberName'
+      'memberName',
+      'returnRequestedAt'
     ]);
   } finally {
     await server.close();

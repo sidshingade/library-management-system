@@ -408,6 +408,17 @@ h2 {
   color: #47785d;
 }
 
+.request-pending-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+  background: #fff4df;
+  color: #865d1a;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
 .loan-dates {
   display: flex;
   gap: 2rem;

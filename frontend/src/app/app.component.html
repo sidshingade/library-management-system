@@ -156,14 +156,18 @@
               <p><span>Due date</span><strong>{{ loan.dueDate | date: 'mediumDate' : 'UTC' }}</strong></p>
             </div>
           </div>
+          <span *ngIf="loan.isReturnRequested" class="request-pending-chip" role="status">
+            Awaiting librarian confirmation
+          </span>
           <button
+            *ngIf="!loan.isReturnRequested"
             class="secondary-button"
             type="button"
             [disabled]="returningLoanId !== null"
             (click)="returnMemberBook(loan)"
-            [attr.aria-label]="'Return ' + loan.bookTitle"
+            [attr.aria-label]="'Request return for ' + loan.bookTitle"
           >
-            {{ returningLoanId === loan.loanId ? 'Returning…' : 'Return book' }}
+            {{ returningLoanId === loan.loanId ? 'Requesting…' : 'Request return' }}
           </button>
         </article>
       </div>
@@ -171,6 +175,56 @@
   </ng-container>
 
   <ng-template #librarianDashboard>
+    <section class="panel" aria-labelledby="return-requests-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">MEMBER RETURNS</p>
+          <h2 id="return-requests-heading">Pending return requests</h2>
+          <p class="section-copy">Confirm returned books to update the collection.</p>
+        </div>
+        <span class="count-chip" *ngIf="!pendingRequestsLoading">{{ pendingReturnRequests.length }} pending</span>
+      </div>
+
+      <div *ngIf="pendingRequestsLoading" class="inline-state" role="status">Loading return requests…</div>
+      <div *ngIf="pendingRequestsError" class="inline-state inline-error" role="alert">
+        <span>{{ pendingRequestsError }}</span>
+        <button class="text-button" type="button" (click)="loadPendingReturnRequests()">Try again</button>
+      </div>
+      <div *ngIf="!pendingRequestsLoading && !pendingRequestsError && pendingReturnRequests.length === 0" class="empty-state compact-empty">
+        <h3>No pending return requests</h3>
+        <p>Member requests will appear here.</p>
+      </div>
+
+      <div *ngIf="!pendingRequestsLoading && !pendingRequestsError && pendingReturnRequests.length > 0" class="loan-list">
+        <article class="loan-card librarian-loan-card" *ngFor="let request of pendingReturnRequests">
+          <div class="loan-main">
+            <div class="loan-title-row">
+              <div>
+                <h3>{{ request.bookTitle }}</h3>
+                <p class="book-author">by {{ request.author }}</p>
+              </div>
+              <span class="request-pending-chip">Return requested</span>
+            </div>
+            <p class="member-name"><span>Requested by</span><strong>{{ request.memberName }}</strong></p>
+            <div class="loan-dates">
+              <p><span>Borrowed</span><strong>{{ request.borrowedAt | date: 'mediumDate' : 'UTC' }}</strong></p>
+              <p><span>Due date</span><strong>{{ request.dueDate | date: 'mediumDate' : 'UTC' }}</strong></p>
+              <p><span>Request received</span><strong>{{ request.returnRequestedAt | date: 'medium' : 'UTC' }}</strong></p>
+            </div>
+          </div>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="returningLoanId !== null"
+            (click)="confirmReturnRequest(request)"
+            [attr.aria-label]="'Confirm return of ' + request.bookTitle + ' from ' + request.memberName"
+          >
+            {{ returningLoanId === request.loanId ? 'Confirming…' : 'Confirm return' }}
+          </button>
+        </article>
+      </div>
+    </section>
+
     <section id="active-loans" class="panel" aria-labelledby="active-loans-heading">
       <div class="section-heading">
         <div>
@@ -220,7 +274,7 @@
             (click)="returnLibrarianBook(loan)"
             [attr.aria-label]="'Return ' + loan.bookTitle + ' for ' + loan.memberName"
           >
-            {{ returningLoanId === loan.loanId ? 'Returning…' : 'Return book' }}
+            {{ returningLoanId === loan.loanId ? 'Recording…' : 'Record return' }}
           </button>
         </article>
       </div>

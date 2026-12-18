@@ -3,9 +3,10 @@ import type Database from 'better-sqlite3';
 import {
   createLoanController,
   createLibrarianReturnController,
-  createMemberReturnController,
+  createReturnRequestController,
   getActiveLoansController,
-  getMemberLoansController
+  getMemberLoansController,
+  getPendingReturnRequestsController
 } from '../controllers/loans.controller.js';
 
 export function createLoansRouter(database: Database.Database): Router {
@@ -16,7 +17,8 @@ export function createLoansRouter(database: Database.Database): Router {
   });
   router.get('/my/:userId', getMemberLoansController(database));
   router.get('/active', getActiveLoansController(database));
-  router.post('/:loanId/return', createMemberReturnController(database));
+  router.get('/return-requests', getPendingReturnRequestsController(database));
+  router.post('/:loanId/request-return', createReturnRequestController(database));
   router.post('/:loanId/return-by-librarian', createLibrarianReturnController(database));
   router.post('/', createLoanController(database));
 

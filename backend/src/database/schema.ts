@@ -24,6 +24,11 @@ const schema = `
       CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', borrowed_at) = borrowed_at),
     due_date TEXT NOT NULL
       CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', due_date) = due_date),
+    return_requested_at TEXT
+      CHECK (
+        return_requested_at IS NULL
+        OR strftime('%Y-%m-%dT%H:%M:%fZ', return_requested_at) = return_requested_at
+      ),
     returned_at TEXT
       CHECK (
         returned_at IS NULL

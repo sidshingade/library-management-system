@@ -7,7 +7,8 @@ import {
   Book,
   LibrarianActiveLoan,
   LibraryApiService,
-  MemberActiveLoan
+  MemberActiveLoan,
+  PendingReturnRequest
 } from './library-api.service';
 
 interface MockUser {
@@ -34,12 +35,15 @@ export class AppComponent implements OnInit {
   books: Book[] = [];
   memberLoans: MemberActiveLoan[] = [];
   librarianLoans: LibrarianActiveLoan[] = [];
+  pendingReturnRequests: PendingReturnRequest[] = [];
   searchTerm = '';
 
   booksLoading = false;
   loansLoading = false;
   bookError = '';
   loansError = '';
+  pendingRequestsLoading = false;
+  pendingRequestsError = '';
   actionError = '';
   actionSuccess = '';
   borrowingBookId: number | null = null;
@@ -47,6 +51,7 @@ export class AppComponent implements OnInit {
 
   private booksRequest?: Subscription;
   private loansRequest?: Subscription;
+  private pendingRequestsRequest?: Subscription;
 
   constructor(private readonly libraryApi: LibraryApiService) {}
 
@@ -70,10 +75,12 @@ export class AppComponent implements OnInit {
 
     this.booksRequest?.unsubscribe();
     this.loansRequest?.unsubscribe();
+    this.pendingRequestsRequest?.unsubscribe();
     this.selectedUser = nextUser;
     this.books = [];
     this.memberLoans = [];
     this.librarianLoans = [];
+    this.pendingReturnRequests = [];
     this.searchTerm = '';
     this.actionError = '';
     this.actionSuccess = '';
@@ -155,17 +162,17 @@ export class AppComponent implements OnInit {
   }
 
   returnMemberBook(loan: MemberActiveLoan): void {
-    if (this.returningLoanId !== null) {
+    if (this.returningLoanId !== null || loan.isReturnRequested) {
       return;
     }
 
     this.actionError = '';
     this.actionSuccess = '';
     this.returningLoanId = loan.loanId;
-    this.libraryApi.returnBook(loan.loanId, this.selectedUser.id).subscribe({
+    this.libraryApi.requestReturn(loan.loanId, this.selectedUser.id).subscribe({
       next: () => {
         this.returningLoanId = null;
-        this.actionSuccess = `“${loan.bookTitle}” has been returned.`;
+        this.actionSuccess = `Return requested for “${loan.bookTitle}”. Awaiting librarian confirmation.`;
         this.loadDashboard();
       },
       error: (error: unknown) => {
@@ -176,17 +183,26 @@ export class AppComponent implements OnInit {
   }
 
   returnLibrarianBook(loan: LibrarianActiveLoan): void {
+    this.confirmLibrarianReturn(loan.loanId, loan.bookTitle, loan.memberName);
+  }
+
+  confirmReturnRequest(request: PendingReturnRequest): void {
+    this.confirmLibrarianReturn(request.loanId, request.bookTitle, request.memberName);
+  }
+
+  private confirmLibrarianReturn(loanId: number, bookTitle: string, memberName: string): void {
     if (this.returningLoanId !== null) {
       return;
     }
 
     this.actionError = '';
     this.actionSuccess = '';
-    this.returningLoanId = loan.loanId;
-    this.libraryApi.returnBookAsLibrarian(loan.loanId, this.selectedUser.id).subscribe({
+    this.returningLoanId = loanId;
+    this.libraryApi.returnBookAsLibrarian(loanId, this.selectedUser.id).subscribe({
       next: () => {
         this.returningLoanId = null;
-        this.actionSuccess = `“${loan.bookTitle}” was returned for ${loan.memberName}.`;
+        this.actionSuccess = `“${bookTitle}” was returned for ${memberName}.`;
+        this.loadBooks();
         this.loadDashboard();
       },
       error: (error: unknown) => {
@@ -196,10 +212,27 @@ export class AppComponent implements OnInit {
     });
   }
 
+  loadPendingReturnRequests(): void {
+    this.pendingRequestsRequest?.unsubscribe();
+    this.pendingRequestsLoading = true;
+    this.pendingRequestsError = '';
+    this.pendingRequestsRequest = this.libraryApi.getPendingReturnRequests(this.selectedUser.id).subscribe({
+      next: (requests) => {
+        this.pendingReturnRequests = requests;
+        this.pendingRequestsLoading = false;
+      },
+      error: (error: unknown) => {
+        this.pendingRequestsLoading = false;
+        this.pendingRequestsError = this.getErrorMessage(error, 'Could not load return requests.');
+      }
+    });
+  }
+
   private loadDashboard(): void {
     if (this.isLibrarian) {
       this.books = [];
       this.loadActiveLoans();
+      this.loadPendingReturnRequests();
       return;
     }
 

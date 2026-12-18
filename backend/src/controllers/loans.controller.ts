@@ -3,8 +3,10 @@ import type Database from 'better-sqlite3';
 import {
   borrowBook,
   getAllActiveLoans,
+  getPendingReturnRequests,
   getMemberActiveLoans,
-  returnLoan
+  requestLoanReturn,
+  confirmLoanReturn
 } from '../services/loans.service.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -118,7 +120,7 @@ export function getActiveLoansController(database: Database.Database): RequestHa
   };
 }
 
-export function createMemberReturnController(database: Database.Database): RequestHandler {
+export function createReturnRequestController(database: Database.Database): RequestHandler {
   return (request, response, next) => {
     const loanId = parsePositiveSafeInteger(request.params['loanId']);
     if (loanId === undefined) {
@@ -133,13 +135,41 @@ export function createMemberReturnController(database: Database.Database): Reque
     }
 
     try {
-      const result = returnLoan(database, loanId, memberId, 'member');
+      const result = requestLoanReturn(database, loanId, memberId);
       if (!result.success) {
         response.status(result.status).json({ error: result.error });
         return;
       }
 
-      response.status(200).json(result.loan);
+      response.status(201).json(result.loan);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function getPendingReturnRequestsController(database: Database.Database): RequestHandler {
+  return (request, response, next) => {
+    const queryParameters = Object.keys(request.query);
+    if (queryParameters.length !== 1 || queryParameters[0] !== 'librarianId') {
+      response.status(400).json({ error: 'Provide exactly one librarianId query parameter.' });
+      return;
+    }
+
+    const librarianId = parsePositiveSafeInteger(request.query['librarianId']);
+    if (librarianId === undefined) {
+      response.status(400).json({ error: 'librarianId must be a positive safe integer.' });
+      return;
+    }
+
+    try {
+      const result = getPendingReturnRequests(database, librarianId);
+      if (!result.success) {
+        response.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      response.json(result.requests);
     } catch (error) {
       next(error);
     }
@@ -161,7 +191,7 @@ export function createLibrarianReturnController(database: Database.Database): Re
     }
 
     try {
-      const result = returnLoan(database, loanId, librarianId, 'librarian');
+      const result = confirmLoanReturn(database, loanId, librarianId);
       if (!result.success) {
         response.status(result.status).json({ error: result.error });
         return;

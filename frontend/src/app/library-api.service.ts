@@ -18,6 +18,8 @@ export interface MemberActiveLoan {
   borrowedAt: string;
   dueDate: string;
   isOverdue: boolean;
+  returnRequestedAt: string | null;
+  isReturnRequested: boolean;
 }
 
 export interface LibrarianActiveLoan extends MemberActiveLoan {
@@ -39,6 +41,25 @@ export interface ReturnedLoan {
   bookId: number;
   memberId: number;
   returnedAt: string;
+}
+
+export interface ReturnRequest {
+  loanId: number;
+  bookId: number;
+  memberId: number;
+  returnRequestedAt: string;
+}
+
+export interface PendingReturnRequest {
+  loanId: number;
+  bookId: number;
+  bookTitle: string;
+  author: string;
+  memberId: number;
+  memberName: string;
+  borrowedAt: string;
+  dueDate: string;
+  returnRequestedAt: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -68,8 +89,13 @@ export class LibraryApiService {
     return this.http.get<LibrarianActiveLoan[]>('/api/loans/active', { params });
   }
 
-  returnBook(loanId: number, memberId: number): Observable<ReturnedLoan> {
-    return this.http.post<ReturnedLoan>(`/api/loans/${loanId}/return`, { memberId });
+  getPendingReturnRequests(librarianId: number): Observable<PendingReturnRequest[]> {
+    const params = new HttpParams().set('librarianId', librarianId);
+    return this.http.get<PendingReturnRequest[]>('/api/loans/return-requests', { params });
+  }
+
+  requestReturn(loanId: number, memberId: number): Observable<ReturnRequest> {
+    return this.http.post<ReturnRequest>(`/api/loans/${loanId}/request-return`, { memberId });
   }
 
   returnBookAsLibrarian(loanId: number, librarianId: number): Observable<ReturnedLoan> {

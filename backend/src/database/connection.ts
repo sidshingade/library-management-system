@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { migrateDatabase } from './migrations.js';
 import { createSchema } from './schema.js';
 
 const dataDirectory = join(process.cwd(), 'data');
@@ -14,6 +15,7 @@ export function openDatabase(): Database.Database {
     database = new Database(databasePath);
     database.pragma('foreign_keys = ON');
     createSchema(database);
+    migrateDatabase(database);
     return database;
   } catch (error) {
     database?.close();

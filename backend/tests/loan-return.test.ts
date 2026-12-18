@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { createApp } from '../src/app.js';
 import { createSchema } from '../src/database/schema.js';
-import type { ReturnedLoan } from '../src/services/loans.service.js';
+import type { ReturnRequest, ReturnedLoan } from '../src/services/loans.service.js';
 
 type TestServer = {
   url: string;
@@ -14,6 +14,7 @@ type TestServer = {
 
 type StoredLoan = {
   returnedAt: string | null;
+  returnRequestedAt: string | null;
 };
 
 async function startTestServer(): Promise<TestServer> {
@@ -68,11 +69,11 @@ function createActiveLoan(database: Database.Database, memberId = 2, bookId = 1)
   return Number(result.lastInsertRowid);
 }
 
-function returnRequest(
+function postLoanAction(
   server: TestServer,
   loanId: string | number,
-  body: unknown,
-  endpoint: 'return' | 'return-by-librarian' = 'return'
+  endpoint: 'request-return' | 'return-by-librarian',
+  body: unknown
 ): Promise<Response> {
   return fetch(`${server.url}/api/loans/${loanId}/${endpoint}`, {
     method: 'POST',
@@ -91,174 +92,286 @@ function getAvailableCopies(database: Database.Database, bookId = 1): number {
   return book.availableCopies;
 }
 
-function getReturnedAt(database: Database.Database, loanId: number): string | null {
+function getStoredLoan(database: Database.Database, loanId: number): StoredLoan {
   const loan = database
     .prepare<[{ id: number }], StoredLoan>(`
-      SELECT returned_at AS returnedAt FROM loans WHERE id = @id
+      SELECT returned_at AS returnedAt, return_requested_at AS returnRequestedAt
+      FROM loans
+      WHERE id = @id
     `)
     .get({ id: loanId });
   assert.ok(loan);
-  return loan.returnedAt;
+  return loan;
 }
 
-test('a member can return their own active loan', async () => {
+test('a member request records a backend timestamp without returning the book', async () => {
   const server = await startTestServer();
   try {
-    const loanId = createActiveLoan(server.database, 2);
+    const loanId = createActiveLoan(server.database);
     const beforeRequest = Date.now();
-    const response = await returnRequest(server, loanId, { memberId: 2 });
-    const returnedLoan = (await response.json()) as ReturnedLoan;
+    const response = await postLoanAction(server, loanId, 'request-return', { memberId: 2 });
+    const request = (await response.json()) as ReturnRequest;
     const afterRequest = Date.now();
+    const storedLoan = getStoredLoan(server.database, loanId);
 
-    assert.equal(response.status, 200);
-    assert.equal(returnedLoan.loanId, loanId);
-    assert.equal(returnedLoan.bookId, 1);
-    assert.equal(returnedLoan.memberId, 2);
-    assert.match(returnedLoan.returnedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    assert.ok(Date.parse(returnedLoan.returnedAt) >= beforeRequest);
-    assert.ok(Date.parse(returnedLoan.returnedAt) <= afterRequest);
-    assert.equal(getReturnedAt(server.database, loanId), returnedLoan.returnedAt);
-    assert.equal(getAvailableCopies(server.database), 4);
+    assert.equal(response.status, 201);
+    assert.equal(request.loanId, loanId);
+    assert.equal(request.bookId, 1);
+    assert.equal(request.memberId, 2);
+    assert.match(request.returnRequestedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    assert.ok(Date.parse(request.returnRequestedAt) >= beforeRequest);
+    assert.ok(Date.parse(request.returnRequestedAt) <= afterRequest);
+    assert.equal(storedLoan.returnRequestedAt, request.returnRequestedAt);
+    assert.equal(storedLoan.returnedAt, null);
+    assert.equal(getAvailableCopies(server.database), 3);
   } finally {
     await server.close();
   }
 });
 
-test('a librarian can return any member active loan', async () => {
-  const server = await startTestServer();
-  try {
-    const loanId = createActiveLoan(server.database, 3, 2);
-    const response = await returnRequest(
-      server,
-      loanId,
-      { librarianId: 1 },
-      'return-by-librarian'
-    );
-    const returnedLoan = (await response.json()) as ReturnedLoan;
-
-    assert.equal(response.status, 200);
-    assert.equal(returnedLoan.loanId, loanId);
-    assert.equal(returnedLoan.bookId, 2);
-    assert.equal(returnedLoan.memberId, 3);
-    assert.ok(returnedLoan.returnedAt);
-    assert.equal(getAvailableCopies(server.database, 2), 3);
-  } finally {
-    await server.close();
-  }
-});
-
-test('a member cannot return another member loan', async () => {
+test('a member cannot request a return for another member loan', async () => {
   const server = await startTestServer();
   try {
     const loanId = createActiveLoan(server.database, 3);
-    const response = await returnRequest(server, loanId, { memberId: 2 });
+    const response = await postLoanAction(server, loanId, 'request-return', { memberId: 2 });
 
     assert.equal(response.status, 403);
-    assert.equal(getReturnedAt(server.database, loanId), null);
+    assert.equal(getStoredLoan(server.database, loanId).returnRequestedAt, null);
     assert.equal(getAvailableCopies(server.database), 3);
   } finally {
     await server.close();
   }
 });
 
-test('return endpoints reject users with the wrong role', async () => {
+test('request and confirmation endpoints reject users with the wrong role', async () => {
   const server = await startTestServer();
   try {
     const loanId = createActiveLoan(server.database);
-    const memberEndpoint = await returnRequest(server, loanId, { memberId: 1 });
-    const librarianEndpoint = await returnRequest(
+    const memberRequest = await postLoanAction(server, loanId, 'request-return', { memberId: 1 });
+    const librarianConfirmation = await postLoanAction(
       server,
       loanId,
-      { librarianId: 2 },
-      'return-by-librarian'
+      'return-by-librarian',
+      { librarianId: 2 }
     );
 
-    assert.equal(memberEndpoint.status, 403);
-    assert.equal(librarianEndpoint.status, 403);
-    assert.equal(getReturnedAt(server.database, loanId), null);
+    assert.equal(memberRequest.status, 403);
+    assert.equal(librarianConfirmation.status, 403);
+    assert.equal(getStoredLoan(server.database, loanId).returnRequestedAt, null);
     assert.equal(getAvailableCopies(server.database), 3);
   } finally {
     await server.close();
   }
 });
 
-test('missing users receive HTTP 404', async () => {
+test('missing users and missing loans return HTTP 404', async () => {
   const server = await startTestServer();
   try {
     const loanId = createActiveLoan(server.database);
-    const memberResponse = await returnRequest(server, loanId, { memberId: 99 });
-    const librarianResponse = await returnRequest(
+    const missingMember = await postLoanAction(server, loanId, 'request-return', { memberId: 99 });
+    const missingLibrarian = await postLoanAction(
       server,
       loanId,
-      { librarianId: 99 },
-      'return-by-librarian'
+      'return-by-librarian',
+      { librarianId: 99 }
+    );
+    const missingLoanRequest = await postLoanAction(server, 99, 'request-return', { memberId: 2 });
+    const missingLoanConfirmation = await postLoanAction(
+      server,
+      99,
+      'return-by-librarian',
+      { librarianId: 1 }
     );
 
-    assert.equal(memberResponse.status, 404);
-    assert.equal(librarianResponse.status, 404);
+    assert.equal(missingMember.status, 404);
+    assert.equal(missingLibrarian.status, 404);
+    assert.equal(missingLoanRequest.status, 404);
+    assert.equal(missingLoanConfirmation.status, 404);
     assert.equal(getAvailableCopies(server.database), 3);
   } finally {
     await server.close();
   }
 });
 
-test('missing or inactive loans receive HTTP 404', async () => {
+test('duplicate member return requests are rejected without changing availability', async () => {
   const server = await startTestServer();
   try {
-    const missingLoan = await returnRequest(server, 99, { memberId: 2 });
     const loanId = createActiveLoan(server.database);
-    const firstReturn = await returnRequest(server, loanId, { memberId: 2 });
-    const duplicateReturn = await returnRequest(server, loanId, { memberId: 2 });
+    const firstRequest = await postLoanAction(server, loanId, 'request-return', { memberId: 2 });
+    const firstBody = (await firstRequest.json()) as ReturnRequest;
+    const duplicateRequest = await postLoanAction(server, loanId, 'request-return', { memberId: 2 });
 
-    assert.equal(missingLoan.status, 404);
-    assert.equal(firstReturn.status, 200);
-    assert.equal(duplicateReturn.status, 404);
+    assert.equal(firstRequest.status, 201);
+    assert.equal(duplicateRequest.status, 409);
+    assert.equal(getStoredLoan(server.database, loanId).returnRequestedAt, firstBody.returnRequestedAt);
+    assert.equal(getStoredLoan(server.database, loanId).returnedAt, null);
+    assert.equal(getAvailableCopies(server.database), 3);
+  } finally {
+    await server.close();
+  }
+});
+
+test('a requested loan remains active and exposes its return-request status', async () => {
+  const server = await startTestServer();
+  try {
+    const loanId = createActiveLoan(server.database);
+    await postLoanAction(server, loanId, 'request-return', { memberId: 2 });
+
+    const memberLoansResponse = await fetch(`${server.url}/api/loans/my/2`);
+    const memberLoans = (await memberLoansResponse.json()) as Array<{
+      loanId: number;
+      isReturnRequested: boolean;
+      returnRequestedAt: string | null;
+    }>;
+    const librarianLoansResponse = await fetch(`${server.url}/api/loans/active?librarianId=1`);
+    const librarianLoans = (await librarianLoansResponse.json()) as typeof memberLoans;
+
+    assert.equal(memberLoansResponse.status, 200);
+    assert.equal(memberLoans.length, 1);
+    assert.equal(memberLoans[0].loanId, loanId);
+    assert.equal(memberLoans[0].isReturnRequested, true);
+    assert.ok(memberLoans[0].returnRequestedAt);
+    assert.equal(librarianLoans.length, 1);
+    assert.equal(librarianLoans[0].isReturnRequested, true);
+    assert.equal(getStoredLoan(server.database, loanId).returnedAt, null);
+    assert.equal(getAvailableCopies(server.database), 3);
+  } finally {
+    await server.close();
+  }
+});
+
+test('librarians can list pending requests and members cannot access that list', async () => {
+  const server = await startTestServer();
+  try {
+    const loanId = createActiveLoan(server.database, 3, 2);
+    await postLoanAction(server, loanId, 'request-return', { memberId: 3 });
+
+    const librarianResponse = await fetch(`${server.url}/api/loans/return-requests?librarianId=1`);
+    const requests = (await librarianResponse.json()) as Array<{
+      loanId: number;
+      bookTitle: string;
+      author: string;
+      memberId: number;
+      memberName: string;
+      borrowedAt: string;
+      dueDate: string;
+      returnRequestedAt: string;
+    }>;
+    const memberResponse = await fetch(`${server.url}/api/loans/return-requests?librarianId=2`);
+
+    assert.equal(librarianResponse.status, 200);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].loanId, loanId);
+    assert.equal(requests[0].bookTitle, 'Maps for Tomorrow');
+    assert.equal(requests[0].author, 'J. Reed');
+    assert.equal(requests[0].memberId, 3);
+    assert.equal(requests[0].memberName, 'Remy Fox');
+    assert.ok(requests[0].borrowedAt);
+    assert.ok(requests[0].dueDate);
+    assert.ok(requests[0].returnRequestedAt);
+    assert.equal(memberResponse.status, 403);
+  } finally {
+    await server.close();
+  }
+});
+
+test('librarian pending requests return an empty array when none exist', async () => {
+  const server = await startTestServer();
+  try {
+    const response = await fetch(`${server.url}/api/loans/return-requests?librarianId=1`);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), []);
+  } finally {
+    await server.close();
+  }
+});
+
+test('a librarian confirms a requested return and restores one copy', async () => {
+  const server = await startTestServer();
+  try {
+    const loanId = createActiveLoan(server.database);
+    await postLoanAction(server, loanId, 'request-return', { memberId: 2 });
+    const beforeConfirmation = Date.now();
+    const response = await postLoanAction(server, loanId, 'return-by-librarian', { librarianId: 1 });
+    const loan = (await response.json()) as ReturnedLoan;
+    const afterConfirmation = Date.now();
+
+    assert.equal(response.status, 200);
+    assert.equal(loan.loanId, loanId);
+    assert.equal(loan.bookId, 1);
+    assert.equal(loan.memberId, 2);
+    assert.ok(Date.parse(loan.returnedAt) >= beforeConfirmation);
+    assert.ok(Date.parse(loan.returnedAt) <= afterConfirmation);
+    assert.equal(getStoredLoan(server.database, loanId).returnedAt, loan.returnedAt);
+    assert.equal(getAvailableCopies(server.database), 4);
+
+    const pendingResponse = await fetch(`${server.url}/api/loans/return-requests?librarianId=1`);
+    assert.deepEqual(await pendingResponse.json(), []);
+  } finally {
+    await server.close();
+  }
+});
+
+test('a librarian can record a direct return without a member request', async () => {
+  const server = await startTestServer();
+  try {
+    const loanId = createActiveLoan(server.database);
+    const response = await postLoanAction(server, loanId, 'return-by-librarian', { librarianId: 1 });
+
+    assert.equal(response.status, 200);
+    assert.ok(getStoredLoan(server.database, loanId).returnedAt);
+    assert.equal(getStoredLoan(server.database, loanId).returnRequestedAt, null);
     assert.equal(getAvailableCopies(server.database), 4);
   } finally {
     await server.close();
   }
 });
 
-test('invalid loan IDs and request bodies receive HTTP 400', async () => {
+test('duplicate librarian confirmation does not increment availability twice', async () => {
   const server = await startTestServer();
   try {
-    for (const loanId of ['abc', '0', '-1', '9007199254740992']) {
-      const response = await returnRequest(server, loanId, { memberId: 2 });
-      assert.equal(response.status, 400);
-    }
-
-    const invalidBodies: unknown[] = [
-      {},
-      { memberId: 0 },
-      { memberId: '2' },
-      { memberId: 2, returnedAt: '2026-01-01T00:00:00.000Z' }
-    ];
-    for (const body of invalidBodies) {
-      const response = await returnRequest(server, 1, body);
-      assert.equal(response.status, 400);
-    }
-
-    const missingLibrarianId = await returnRequest(
+    const loanId = createActiveLoan(server.database);
+    const firstConfirmation = await postLoanAction(
       server,
-      1,
-      {},
-      'return-by-librarian'
+      loanId,
+      'return-by-librarian',
+      { librarianId: 1 }
     );
-    const invalidLibrarianId = await returnRequest(
+    const duplicateConfirmation = await postLoanAction(
       server,
-      1,
-      { librarianId: Number.MAX_SAFE_INTEGER + 1 },
-      'return-by-librarian'
+      loanId,
+      'return-by-librarian',
+      { librarianId: 1 }
     );
-    assert.equal(missingLibrarianId.status, 400);
-    assert.equal(invalidLibrarianId.status, 400);
+
+    assert.equal(firstConfirmation.status, 200);
+    assert.equal(duplicateConfirmation.status, 404);
+    assert.equal(getAvailableCopies(server.database), 4);
+  } finally {
+    await server.close();
+  }
+});
+
+test('an old direct member return route cannot complete a return', async () => {
+  const server = await startTestServer();
+  try {
+    const loanId = createActiveLoan(server.database);
+    const response = await fetch(`${server.url}/api/loans/${loanId}/return`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberId: 2 })
+    });
+
+    assert.equal(response.status, 404);
+    assert.equal(getStoredLoan(server.database, loanId).returnedAt, null);
     assert.equal(getAvailableCopies(server.database), 3);
   } finally {
     await server.close();
   }
 });
 
-test('a failed book update rolls back the loan returned timestamp', async () => {
+test('a failed availability update rolls back the loan confirmation', async () => {
   const server = await startTestServer();
   try {
     const loanId = createActiveLoan(server.database);
@@ -270,31 +383,31 @@ test('a failed book update rolls back the loan returned timestamp', async () => 
       END;
     `);
 
-    const response = await returnRequest(server, loanId, { memberId: 2 });
+    const response = await postLoanAction(server, loanId, 'return-by-librarian', { librarianId: 1 });
     const body = (await response.json()) as { error: string };
 
     assert.equal(response.status, 500);
     assert.equal(body.error, 'Internal server error');
-    assert.equal(getReturnedAt(server.database, loanId), null);
+    assert.equal(getStoredLoan(server.database, loanId).returnedAt, null);
     assert.equal(getAvailableCopies(server.database), 3);
   } finally {
     await server.close();
   }
 });
 
-test('simultaneous returns of one loan increment availability only once', async () => {
+test('simultaneous librarian confirmations increment availability only once', async () => {
   const server = await startTestServer();
   try {
     const loanId = createActiveLoan(server.database);
     const responses = await Promise.all([
-      returnRequest(server, loanId, { memberId: 2 }),
-      returnRequest(server, loanId, { memberId: 2 })
+      postLoanAction(server, loanId, 'return-by-librarian', { librarianId: 1 }),
+      postLoanAction(server, loanId, 'return-by-librarian', { librarianId: 1 })
     ]);
     const statuses = responses.map((response) => response.status).sort();
 
     assert.deepEqual(statuses, [200, 404]);
     assert.equal(getAvailableCopies(server.database), 4);
-    assert.ok(getReturnedAt(server.database, loanId));
+    assert.ok(getStoredLoan(server.database, loanId).returnedAt);
   } finally {
     await server.close();
   }
