@@ -34,8 +34,6 @@ The frontend is an Angular single-page application. Its Express API stores appli
 
 ## Project Structure
 
-Generated folders such as `node_modules`, `dist`, and Angular's build cache are omitted.
-
 ```text
 .
 |-- .gitignore
@@ -73,20 +71,19 @@ Generated folders such as `node_modules`, `dist`, and Angular's build cache are 
     `-- tsconfig.spec.json
 ```
 
-The SQLite file is created at `backend/data/library.sqlite` when the database is initialized. Database files are ignored by Git.
+The SQLite file is created at `backend/data/library.sqlite`
 
 ## Prerequisites
 
 - **Node.js:** Node 20.11.1 or newer in the Node 20 line, or Node 22. These versions satisfy the locked `better-sqlite3` and Angular 19 engine requirements.
 - **npm:** Installed with Node.js.
-- **Git:** Required to clone the repository.
 
 ## Installation and Setup
 
 Clone the repository, replacing the example account, repository, and directory with the actual GitHub values:
 
 ```powershell
-git clone https://github.com/YOUR-ACCOUNT/YOUR-REPOSITORY.git
+git clone https://github.com/sidshingade/library-management-system.git
 cd YOUR-REPOSITORY
 ```
 
