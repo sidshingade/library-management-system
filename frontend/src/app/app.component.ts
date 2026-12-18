@@ -27,9 +27,9 @@ interface MockUser {
 })
 export class AppComponent implements OnInit {
   readonly mockUsers: MockUser[] = [
-    { id: 1, name: 'Alex Morgan', role: 'librarian' },
-    { id: 2, name: 'Sam Carter', role: 'member' },
-    { id: 3, name: 'Jamie Wilson', role: 'member' }
+    { id: 1, name: 'Siddappa', role: 'librarian' },
+    { id: 2, name: 'Vithal', role: 'member' },
+    { id: 3, name: 'Vikrant', role: 'member' }
   ];
 
   selectedUser: MockUser = this.mockUsers[1];

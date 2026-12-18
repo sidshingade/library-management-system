@@ -143,9 +143,9 @@ npm run build
 
 | ID | Name | Role |
 |---:|---|---|
-| 1 | Alex Morgan | Librarian |
-| 2 | Sam Carter | Member |
-| 3 | Jamie Wilson | Member |
+| 1 | Siddappa | Librarian |
+| 2 | Vithal | Member |
+| 3 | Vikrant | Member |
 
 These seeded users are demonstration records selected in the frontend. They are not authenticated accounts.
 

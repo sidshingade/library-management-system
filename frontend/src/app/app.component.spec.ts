@@ -28,9 +28,9 @@ describe('AppComponent', () => {
 
   it('creates the member dashboard with the seeded mock user selector', () => {
     const page = renderMemberDashboard();
-    expect(page.querySelector('h1')?.textContent).toContain('Welcome, Sam Carter');
-    expect(page.querySelector('#user-select')?.textContent).toContain('Alex Morgan');
-    expect(page.querySelector('#user-select')?.textContent).toContain('Jamie Wilson');
+    expect(page.querySelector('h1')?.textContent).toContain('Welcome, Vithal');
+    expect(page.querySelector('#user-select')?.textContent).toContain('Siddappa');
+    expect(page.querySelector('#user-select')?.textContent).toContain('Vikrant');
     expect(page.querySelector('#catalogue-heading')?.textContent).toContain('Book catalogue');
     expect(page.querySelector('#my-loans-heading')?.textContent).toContain('My active loans');
     expect(page.querySelector('#loan-history-heading')?.textContent).toContain('My loan history');
@@ -55,7 +55,7 @@ describe('AppComponent', () => {
     httpTestingController.expectOne('/api/loans/return-requests?librarianId=1').flush([]);
     fixture.detectChanges();
     const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('h1')?.textContent).toContain('Welcome, Alex Morgan');
+    expect(page.querySelector('h1')?.textContent).toContain('Welcome, Siddappa');
     expect(page.querySelector('#active-loans-heading')?.textContent).toContain('All active loans');
     expect(page.textContent).toContain('No active loans');
     expect(page.textContent).toContain('No pending return requests');
@@ -111,11 +111,11 @@ describe('AppComponent', () => {
     httpTestingController.expectOne('/api/loans/active?librarianId=1').flush([]);
     httpTestingController.expectOne('/api/loans/return-requests?librarianId=1').flush([{
       loanId: 12, bookId: 6, bookTitle: 'The Quiet Atlas', author: 'Ira Sol',
-      memberId: 2, memberName: 'Sam Carter', borrowedAt: '2026-12-01T12:00:00.000Z',
+      memberId: 2, memberName: 'Vithal', borrowedAt: '2026-12-01T12:00:00.000Z',
       dueDate: '2026-12-15T12:00:00.000Z', returnRequestedAt: '2026-12-18T10:00:00.000Z'
     }]);
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('button[aria-label="Confirm return of The Quiet Atlas from Sam Carter"]').click();
+    fixture.nativeElement.querySelector('button[aria-label="Confirm return of The Quiet Atlas from Vithal"]').click();
     httpTestingController.expectOne({ method: 'POST', url: '/api/loans/12/return-by-librarian' })
       .flush({ loanId: 12, bookId: 6, memberId: 2, returnedAt: '2026-12-18T10:01:00.000Z' });
     httpTestingController.expectOne('/api/books').flush([]);
@@ -123,7 +123,7 @@ describe('AppComponent', () => {
     httpTestingController.expectOne('/api/loans/return-requests?librarianId=1').flush([]);
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('was returned for Sam Carter');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('was returned for Vithal');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('No pending return requests');
   });
 
@@ -244,18 +244,18 @@ describe('AppComponent', () => {
     fixture.detectChanges();
     httpTestingController.expectOne('/api/loans/active?librarianId=1').flush([{
       loanId: 42, bookId: 1, bookTitle: 'The Quiet Comet', author: 'R. Vale', memberId: 2,
-      memberName: 'Sam Carter', borrowedAt: '2026-11-01T09:00:00.000Z',
+      memberName: 'Vithal', borrowedAt: '2026-11-01T09:00:00.000Z',
       dueDate: '2026-11-15T09:00:00.000Z', isOverdue: false,
       returnRequestedAt: '2026-11-14T12:00:00.000Z', isReturnRequested: true
     }]);
     httpTestingController.expectOne('/api/loans/return-requests?librarianId=1').flush([{
       loanId: 42, bookId: 1, bookTitle: 'The Quiet Comet', author: 'R. Vale', memberId: 2,
-      memberName: 'Sam Carter', borrowedAt: '2026-11-01T09:00:00.000Z',
+      memberName: 'Vithal', borrowedAt: '2026-11-01T09:00:00.000Z',
       dueDate: '2026-11-15T09:00:00.000Z', returnRequestedAt: '2026-11-14T12:00:00.000Z'
     }]);
     fixture.detectChanges();
 
-    fixture.nativeElement.querySelector('button[aria-label="Confirm return of The Quiet Comet from Sam Carter"]').click();
+    fixture.nativeElement.querySelector('button[aria-label="Confirm return of The Quiet Comet from Vithal"]').click();
     httpTestingController.expectOne({ method: 'POST', url: '/api/loans/42/return-by-librarian' }).flush({
       loanId: 42, bookId: 1, memberId: 2, returnedAt: '2026-11-14T12:30:00.000Z'
     });

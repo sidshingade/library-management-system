@@ -33,9 +33,9 @@ const books: BookSeed[] = [
 ];
 
 const users: UserSeed[] = [
-  { id: 1, name: 'Alex Morgan', role: 'librarian' },
-  { id: 2, name: 'Sam Carter', role: 'member' },
-  { id: 3, name: 'Jamie Wilson', role: 'member' }
+  { id: 1, name: 'Siddappa', role: 'librarian' },
+  { id: 2, name: 'Vithal', role: 'member' },
+  { id: 3, name: 'Vikrant', role: 'member' }
 ];
 
 function seedDatabase(database: Database.Database): void {
@@ -48,7 +48,7 @@ function seedDatabase(database: Database.Database): void {
   const insertUser = database.prepare(`
     INSERT INTO users (id, name, role)
     VALUES (@id, @name, @role)
-    ON CONFLICT(id) DO NOTHING
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name
   `);
 
   const insertSeedData = database.transaction(() => {

@@ -31,9 +31,9 @@ function createTestDatabase(): Database.Database {
   `).run();
   database.prepare(`
     INSERT INTO users (id, name, role)
-    VALUES (1, 'Ari Lane', 'librarian'),
-           (2, 'Noa Bell', 'member'),
-           (3, 'Remy Fox', 'member')
+    VALUES (1, 'Siddappa', 'librarian'),
+           (2, 'Vithal', 'member'),
+           (3, 'Vikrant', 'member')
   `).run();
   return database;
 }

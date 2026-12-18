@@ -34,9 +34,9 @@ async function startTestServer(): Promise<TestServer> {
   `).run();
   database.prepare(`
     INSERT INTO users (id, name, role)
-    VALUES (1, 'Ari Lane', 'librarian'),
-           (2, 'Noa Bell', 'member'),
-           (3, 'Remy Fox', 'member')
+    VALUES (1, 'Siddappa', 'librarian'),
+           (2, 'Vithal', 'member'),
+           (3, 'Vikrant', 'member')
   `).run();
 
   const server = createApp(database).listen(0, '127.0.0.1');
@@ -148,8 +148,8 @@ test('a librarian receives active loans for all members with member details', as
     assert.deepEqual(
       loans.map((loan) => [loan.memberId, loan.memberName, loan.bookTitle]),
       [
-        [2, 'Noa Bell', 'The Quiet Comet'],
-        [3, 'Remy Fox', 'Maps for Tomorrow']
+        [2, 'Vithal', 'The Quiet Comet'],
+        [3, 'Vikrant', 'Maps for Tomorrow']
       ]
     );
     assert.deepEqual(Object.keys(loans[0]).sort(), [

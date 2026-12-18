@@ -29,9 +29,9 @@ async function startTestServer(): Promise<TestServer> {
   `).run();
   database.prepare(`
     INSERT INTO users (id, name, role)
-    VALUES (1, 'Ari Lane', 'librarian'),
-           (2, 'Noa Bell', 'member'),
-           (3, 'Remy Fox', 'member')
+    VALUES (1, 'Siddappa', 'librarian'),
+           (2, 'Vithal', 'member'),
+           (3, 'Vikrant', 'member')
   `).run();
 
   const server = createApp(database).listen(0, '127.0.0.1');
@@ -265,7 +265,7 @@ test('librarians can list pending requests and members cannot access that list',
     assert.equal(requests[0].bookTitle, 'Maps for Tomorrow');
     assert.equal(requests[0].author, 'J. Reed');
     assert.equal(requests[0].memberId, 3);
-    assert.equal(requests[0].memberName, 'Remy Fox');
+    assert.equal(requests[0].memberName, 'Vikrant');
     assert.ok(requests[0].borrowedAt);
     assert.ok(requests[0].dueDate);
     assert.ok(requests[0].returnRequestedAt);
