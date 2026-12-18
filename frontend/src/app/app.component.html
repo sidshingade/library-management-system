@@ -9,6 +9,7 @@
     <a [href]="isLibrarian ? '#active-loans' : '#my-loans'">
       {{ isLibrarian ? 'Active loans' : 'My loans' }}
     </a>
+    <a *ngIf="!isLibrarian" href="#loan-history">Loan history</a>
   </nav>
 
   <div class="user-switcher">
@@ -169,6 +170,43 @@
           >
             {{ returningLoanId === loan.loanId ? 'Requesting…' : 'Request return' }}
           </button>
+        </article>
+      </div>
+    </section>
+
+    <section id="loan-history" class="panel loans-panel" aria-labelledby="loan-history-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">PAST READING</p>
+          <h2 id="loan-history-heading">My loan history</h2>
+          <p class="section-copy">Books you have already returned.</p>
+        </div>
+        <span class="count-chip" *ngIf="!loanHistoryLoading && !loanHistoryError">
+          {{ memberLoanHistory.length }} completed
+        </span>
+      </div>
+
+      <div *ngIf="loanHistoryLoading" class="inline-state" role="status">Loading loan historyâ€¦</div>
+      <div *ngIf="loanHistoryError" class="inline-state inline-error" role="alert">
+        <span>{{ loanHistoryError }}</span>
+        <button class="text-button" type="button" (click)="loadMemberLoanHistory()">Try again</button>
+      </div>
+      <div *ngIf="!loanHistoryLoading && !loanHistoryError && memberLoanHistory.length === 0" class="empty-state compact-empty">
+        <h3>No completed loans yet</h3>
+        <p>Returned books will appear here.</p>
+      </div>
+
+      <div *ngIf="!loanHistoryLoading && !loanHistoryError && memberLoanHistory.length > 0" class="loan-list">
+        <article class="loan-card history-card" *ngFor="let loan of memberLoanHistory">
+          <div class="loan-main">
+            <h3>{{ loan.bookTitle }}</h3>
+            <p class="book-author">by {{ loan.author }}</p>
+            <div class="loan-dates history-dates">
+              <p><span>Borrowed</span><strong>{{ loan.borrowedAt | date: 'mediumDate' : 'UTC' }}</strong></p>
+              <p><span>Due date</span><strong>{{ loan.dueDate | date: 'mediumDate' : 'UTC' }}</strong></p>
+              <p><span>Returned</span><strong>{{ loan.returnedAt | date: 'mediumDate' : 'UTC' }}</strong></p>
+            </div>
+          </div>
         </article>
       </div>
     </section>

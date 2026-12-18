@@ -8,6 +8,7 @@ import {
   LibrarianActiveLoan,
   LibraryApiService,
   MemberActiveLoan,
+  MemberLoanHistory,
   PendingReturnRequest
 } from './library-api.service';
 
@@ -35,13 +36,16 @@ export class AppComponent implements OnInit {
   books: Book[] = [];
   memberLoans: MemberActiveLoan[] = [];
   librarianLoans: LibrarianActiveLoan[] = [];
+  memberLoanHistory: MemberLoanHistory[] = [];
   pendingReturnRequests: PendingReturnRequest[] = [];
   searchTerm = '';
 
   booksLoading = false;
   loansLoading = false;
+  loanHistoryLoading = false;
   bookError = '';
   loansError = '';
+  loanHistoryError = '';
   pendingRequestsLoading = false;
   pendingRequestsError = '';
   actionError = '';
@@ -51,6 +55,7 @@ export class AppComponent implements OnInit {
 
   private booksRequest?: Subscription;
   private loansRequest?: Subscription;
+  private loanHistoryRequest?: Subscription;
   private pendingRequestsRequest?: Subscription;
 
   constructor(private readonly libraryApi: LibraryApiService) {}
@@ -75,11 +80,15 @@ export class AppComponent implements OnInit {
 
     this.booksRequest?.unsubscribe();
     this.loansRequest?.unsubscribe();
+    this.loanHistoryRequest?.unsubscribe();
     this.pendingRequestsRequest?.unsubscribe();
     this.selectedUser = nextUser;
     this.books = [];
     this.memberLoans = [];
     this.librarianLoans = [];
+    this.memberLoanHistory = [];
+    this.loanHistoryLoading = false;
+    this.loanHistoryError = '';
     this.pendingReturnRequests = [];
     this.searchTerm = '';
     this.actionError = '';
@@ -136,6 +145,24 @@ export class AppComponent implements OnInit {
       error: (error: unknown) => {
         this.loansLoading = false;
         this.loansError = this.getErrorMessage(error, 'Could not load your active loans.');
+      }
+    });
+  }
+
+  loadMemberLoanHistory(): void {
+    this.loanHistoryRequest?.unsubscribe();
+    this.memberLoanHistory = [];
+    this.loanHistoryLoading = true;
+    this.loanHistoryError = '';
+
+    this.loanHistoryRequest = this.libraryApi.getMemberLoanHistory(this.selectedUser.id).subscribe({
+      next: (history) => {
+        this.memberLoanHistory = history;
+        this.loanHistoryLoading = false;
+      },
+      error: (error: unknown) => {
+        this.loanHistoryLoading = false;
+        this.loanHistoryError = this.getErrorMessage(error, 'Could not load your loan history.');
       }
     });
   }
@@ -230,6 +257,9 @@ export class AppComponent implements OnInit {
 
   private loadDashboard(): void {
     if (this.isLibrarian) {
+      this.loanHistoryRequest?.unsubscribe();
+      this.memberLoanHistory = [];
+      this.loanHistoryLoading = false;
       this.books = [];
       this.loadActiveLoans();
       this.loadPendingReturnRequests();
@@ -238,6 +268,7 @@ export class AppComponent implements OnInit {
 
     this.loadBooks();
     this.loadActiveLoans();
+    this.loadMemberLoanHistory();
   }
 
   private getErrorMessage(error: unknown, fallback: string): string {

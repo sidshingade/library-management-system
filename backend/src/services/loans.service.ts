@@ -28,6 +28,16 @@ export type MemberActiveLoan = {
   isReturnRequested: boolean;
 };
 
+export type MemberLoanHistory = {
+  loanId: number;
+  bookId: number;
+  bookTitle: string;
+  author: string;
+  borrowedAt: string;
+  dueDate: string;
+  returnedAt: string;
+};
+
 export type LibrarianActiveLoan = MemberActiveLoan & {
   memberId: number;
   memberName: string;
@@ -129,6 +139,39 @@ export function getMemberActiveLoans(
     .all({ memberId });
 
   return { success: true, loans: addActiveLoanStatus(rows) };
+}
+
+export function getMemberLoanHistory(
+  database: Database.Database,
+  memberId: number
+): LoanListResult<MemberLoanHistory> {
+  const role = getUserRole(database, memberId);
+  if (role === undefined) {
+    return { success: false, status: 404, error: 'User not found.' };
+  }
+  if (role !== 'member') {
+    return { success: false, status: 403, error: 'Only members can view member loan history.' };
+  }
+
+  const loans = database
+    .prepare<[{ memberId: number }], MemberLoanHistory>(`
+      SELECT
+        loans.id AS loanId,
+        books.id AS bookId,
+        books.title AS bookTitle,
+        books.author AS author,
+        loans.borrowed_at AS borrowedAt,
+        loans.due_date AS dueDate,
+        loans.returned_at AS returnedAt
+      FROM loans
+      INNER JOIN books ON books.id = loans.book_id
+      WHERE loans.member_id = @memberId
+        AND loans.returned_at IS NOT NULL
+      ORDER BY loans.returned_at DESC, loans.id DESC
+    `)
+    .all({ memberId });
+
+  return { success: true, loans };
 }
 
 export function getAllActiveLoans(

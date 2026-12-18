@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import {
   borrowBook,
   getAllActiveLoans,
+  getMemberLoanHistory,
   getPendingReturnRequests,
   getMemberActiveLoans,
   requestLoanReturn,
@@ -80,6 +81,28 @@ export function getMemberLoansController(database: Database.Database): RequestHa
 
     try {
       const result = getMemberActiveLoans(database, memberId);
+      if (!result.success) {
+        response.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      response.json(result.loans);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function getMemberLoanHistoryController(database: Database.Database): RequestHandler {
+  return (request, response, next) => {
+    const memberId = parsePositiveSafeInteger(request.params['userId']);
+    if (memberId === undefined) {
+      response.status(400).json({ error: 'userId must be a positive safe integer.' });
+      return;
+    }
+
+    try {
+      const result = getMemberLoanHistory(database, memberId);
       if (!result.success) {
         response.status(result.status).json({ error: result.error });
         return;

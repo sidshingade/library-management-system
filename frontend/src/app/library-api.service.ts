@@ -22,6 +22,16 @@ export interface MemberActiveLoan {
   isReturnRequested: boolean;
 }
 
+export interface MemberLoanHistory {
+  loanId: number;
+  bookId: number;
+  bookTitle: string;
+  author: string;
+  borrowedAt: string;
+  dueDate: string;
+  returnedAt: string;
+}
+
 export interface LibrarianActiveLoan extends MemberActiveLoan {
   memberId: number;
   memberName: string;
@@ -82,6 +92,10 @@ export class LibraryApiService {
 
   getMemberActiveLoans(userId: number): Observable<MemberActiveLoan[]> {
     return this.http.get<MemberActiveLoan[]>(`/api/loans/my/${userId}`);
+  }
+
+  getMemberLoanHistory(userId: number): Observable<MemberLoanHistory[]> {
+    return this.http.get<MemberLoanHistory[]>(`/api/loans/history/${userId}`);
   }
 
   getActiveLoans(librarianId: number): Observable<LibrarianActiveLoan[]> {
