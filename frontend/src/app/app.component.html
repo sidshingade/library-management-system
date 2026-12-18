@@ -1,1 +1,231 @@
-<router-outlet />
+<header class="topbar">
+  <a class="brand" href="#top" aria-label="Library Management home">
+    <span class="brand-mark" aria-hidden="true">L</span>
+    <span class="brand-name">Northstar Library</span>
+  </a>
+
+  <nav class="primary-nav" aria-label="Dashboard navigation">
+    <a *ngIf="!isLibrarian" href="#catalogue">Catalogue</a>
+    <a [href]="isLibrarian ? '#active-loans' : '#my-loans'">
+      {{ isLibrarian ? 'Active loans' : 'My loans' }}
+    </a>
+  </nav>
+
+  <div class="user-switcher">
+    <label for="user-select">Viewing as</label>
+    <select
+      id="user-select"
+      [ngModel]="selectedUser.id"
+      (ngModelChange)="selectUser($event)"
+      aria-label="Select a mock library user"
+    >
+      <option *ngFor="let user of mockUsers" [ngValue]="user.id">
+        {{ user.name }} · {{ user.role | titlecase }}
+      </option>
+    </select>
+  </div>
+</header>
+
+<main id="top" class="page-shell">
+  <section class="welcome-row" aria-labelledby="welcome-heading">
+    <div>
+      <p class="eyebrow">{{ isLibrarian ? 'LIBRARIAN WORKSPACE' : 'MEMBER WORKSPACE' }}</p>
+      <h1 id="welcome-heading">Welcome, {{ selectedUser.name }}</h1>
+      <p class="welcome-copy">
+        {{ isLibrarian
+          ? 'Review active loans and check books back into the collection.'
+          : 'Find your next read and keep track of the books you have borrowed.' }}
+      </p>
+    </div>
+    <span class="role-chip" [class.librarian-chip]="isLibrarian">{{ currentRoleLabel }}</span>
+  </section>
+
+  <div *ngIf="actionSuccess" class="notice success-notice" role="status" aria-live="polite">
+    <span aria-hidden="true">✓</span> {{ actionSuccess }}
+  </div>
+  <div *ngIf="actionError" class="notice error-notice" role="alert">
+    <span aria-hidden="true">!</span> {{ actionError }}
+  </div>
+
+  <ng-container *ngIf="!isLibrarian; else librarianDashboard">
+    <section id="catalogue" class="panel" aria-labelledby="catalogue-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">DISCOVER</p>
+          <h2 id="catalogue-heading">Book catalogue</h2>
+          <p class="section-copy">Search by title or author to find an available copy.</p>
+        </div>
+        <span class="count-chip" *ngIf="!booksLoading">{{ books.length }} books</span>
+      </div>
+
+      <div class="catalogue-toolbar">
+        <label class="search-field" for="book-search">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <span class="visually-hidden">Search books by title or author</span>
+          <input
+            id="book-search"
+            type="search"
+            [ngModel]="searchTerm"
+            (ngModelChange)="searchBooks($event)"
+            placeholder="Search titles or authors"
+            autocomplete="off"
+          />
+        </label>
+      </div>
+
+      <div *ngIf="booksLoading" class="inline-state" role="status">Loading books…</div>
+      <div *ngIf="bookError" class="inline-state inline-error" role="alert">
+        <span>{{ bookError }}</span>
+        <button class="text-button" type="button" (click)="loadBooks()">Try again</button>
+      </div>
+      <div *ngIf="!booksLoading && !bookError && books.length === 0" class="empty-state">
+        <span class="empty-icon" aria-hidden="true">⌕</span>
+        <h3>{{ searchTerm ? 'No books match your search' : 'The catalogue is empty' }}</h3>
+        <p>{{ searchTerm ? 'Try another title or author.' : 'There are no books to display right now.' }}</p>
+      </div>
+
+      <div *ngIf="!booksLoading && !bookError && books.length > 0" class="book-grid">
+        <article class="book-card" *ngFor="let book of books">
+          <div class="book-card-top">
+            <span class="book-mark" aria-hidden="true">{{ book.title.charAt(0) }}</span>
+            <span
+              class="availability-chip"
+              [class.unavailable-chip]="book.availableCopies === 0"
+            >
+              {{ book.availableCopies > 0 ? 'Available' : 'Checked out' }}
+            </span>
+          </div>
+          <h3>{{ book.title }}</h3>
+          <p class="book-author">by {{ book.author }}</p>
+          <div class="book-card-footer">
+            <span class="copy-count">
+              <strong>{{ book.availableCopies }}</strong> of {{ book.totalCopies }} copies
+            </span>
+            <button
+              class="primary-button borrow-button"
+              type="button"
+              [disabled]="book.availableCopies === 0 || borrowingBookId !== null"
+              (click)="borrowBook(book)"
+              [attr.aria-label]="'Borrow ' + book.title"
+            >
+              {{ borrowingBookId === book.id ? 'Borrowing…' : 'Borrow' }}
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="my-loans" class="panel loans-panel" aria-labelledby="my-loans-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">YOUR READING LIST</p>
+          <h2 id="my-loans-heading">My active loans</h2>
+          <p class="section-copy">Keep an eye on due dates and return books when you are done.</p>
+        </div>
+        <span class="count-chip" *ngIf="!loansLoading">{{ memberLoans.length }} active</span>
+      </div>
+
+      <div *ngIf="loansLoading" class="inline-state" role="status">Loading your loans…</div>
+      <div *ngIf="loansError" class="inline-state inline-error" role="alert">
+        <span>{{ loansError }}</span>
+        <button class="text-button" type="button" (click)="loadActiveLoans()">Try again</button>
+      </div>
+      <div *ngIf="!loansLoading && !loansError && memberLoans.length === 0" class="empty-state compact-empty">
+        <span class="empty-icon" aria-hidden="true">↗</span>
+        <h3>No active loans</h3>
+        <p>Books you borrow will appear here.</p>
+      </div>
+
+      <div *ngIf="!loansLoading && !loansError && memberLoans.length > 0" class="loan-list">
+        <article
+          class="loan-card"
+          *ngFor="let loan of memberLoans"
+          [class.overdue-card]="loan.isOverdue"
+        >
+          <div class="loan-main">
+            <div class="loan-title-row">
+              <div>
+                <h3>{{ loan.bookTitle }}</h3>
+                <p class="book-author">by {{ loan.author }}</p>
+              </div>
+              <span class="overdue-chip" *ngIf="loan.isOverdue">Overdue</span>
+              <span class="due-chip" *ngIf="!loan.isOverdue">On time</span>
+            </div>
+            <div class="loan-dates">
+              <p><span>Borrowed</span><strong>{{ loan.borrowedAt | date: 'mediumDate' : 'UTC' }}</strong></p>
+              <p><span>Due date</span><strong>{{ loan.dueDate | date: 'mediumDate' : 'UTC' }}</strong></p>
+            </div>
+          </div>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="returningLoanId !== null"
+            (click)="returnMemberBook(loan)"
+            [attr.aria-label]="'Return ' + loan.bookTitle"
+          >
+            {{ returningLoanId === loan.loanId ? 'Returning…' : 'Return book' }}
+          </button>
+        </article>
+      </div>
+    </section>
+  </ng-container>
+
+  <ng-template #librarianDashboard>
+    <section id="active-loans" class="panel" aria-labelledby="active-loans-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">COLLECTION OVERVIEW</p>
+          <h2 id="active-loans-heading">All active loans</h2>
+          <p class="section-copy">Review borrowed books and check returned items back in.</p>
+        </div>
+        <span class="count-chip" *ngIf="!loansLoading">{{ librarianLoans.length }} active</span>
+      </div>
+
+      <div *ngIf="loansLoading" class="inline-state" role="status">Loading active loans…</div>
+      <div *ngIf="loansError" class="inline-state inline-error" role="alert">
+        <span>{{ loansError }}</span>
+        <button class="text-button" type="button" (click)="loadActiveLoans()">Try again</button>
+      </div>
+      <div *ngIf="!loansLoading && !loansError && librarianLoans.length === 0" class="empty-state">
+        <span class="empty-icon" aria-hidden="true">✓</span>
+        <h3>No active loans</h3>
+        <p>There are no books checked out right now.</p>
+      </div>
+
+      <div *ngIf="!loansLoading && !loansError && librarianLoans.length > 0" class="loan-list">
+        <article
+          class="loan-card librarian-loan-card"
+          *ngFor="let loan of librarianLoans"
+          [class.overdue-card]="loan.isOverdue"
+        >
+          <div class="loan-main">
+            <div class="loan-title-row">
+              <div>
+                <h3>{{ loan.bookTitle }}</h3>
+                <p class="book-author">by {{ loan.author }}</p>
+              </div>
+              <span class="overdue-chip" *ngIf="loan.isOverdue">Overdue</span>
+              <span class="due-chip" *ngIf="!loan.isOverdue">On time</span>
+            </div>
+            <p class="member-name"><span>Borrowed by</span><strong>{{ loan.memberName }}</strong></p>
+            <div class="loan-dates">
+              <p><span>Borrowed</span><strong>{{ loan.borrowedAt | date: 'mediumDate' : 'UTC' }}</strong></p>
+              <p><span>Due date</span><strong>{{ loan.dueDate | date: 'mediumDate' : 'UTC' }}</strong></p>
+            </div>
+          </div>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="returningLoanId !== null"
+            (click)="returnLibrarianBook(loan)"
+            [attr.aria-label]="'Return ' + loan.bookTitle + ' for ' + loan.memberName"
+          >
+            {{ returningLoanId === loan.loanId ? 'Returning…' : 'Return book' }}
+          </button>
+        </article>
+      </div>
+    </section>
+  </ng-template>
+
+  <footer class="page-footer">Northstar Library <span>·</span> A thoughtful place for every story</footer>
+</main>
